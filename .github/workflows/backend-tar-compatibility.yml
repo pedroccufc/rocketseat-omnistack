@@ -1,0 +1,46 @@
+name: Backend tar compatibility experiment
+on:
+  push:
+    branches: ['security/backend-tar-compatibility']
+permissions:
+  contents: read
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: be-the-hero/back-end
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --package-lock-only --ignore-scripts --no-audit
+      - run: npm ci
+      - run: npm ls tar node-gyp sqlite3 --all
+      - name: Verify patched tar everywhere
+        run: node -e "const l=require('./package-lock.json');const v=Object.entries(l.packages||{}).filter(([k])=>k.endsWith('/tar'));if(!v.length||v.some(([,p])=>p.version!=='8.1.8'))process.exit(1)"
+      - name: Force native SQLite build
+        run: npm rebuild sqlite3 --build-from-source
+        env:
+          npm_config_build_from_source: 'true'
+      - run: npm test -- --runInBand
+      - name: Audit resolved packages
+        shell: bash
+        run: |
+          npm audit --json > audit.json || true
+          node -e "const a=require('./audit.json');if(a.error||!a.vulnerabilities||a.vulnerabilities.tar)process.exit(1)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tar-validation-${{ matrix.os }}
+          path: |
+            be-the-hero/back-end/package-lock.json
+            be-the-hero/back-end/audit.json
