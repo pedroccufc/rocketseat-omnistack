@@ -1,0 +1,32 @@
+name: Backend cross-spawn validation
+on:
+  pull_request:
+    paths:
+      - 'be-the-hero/back-end/**'
+      - '.github/workflows/backend-cross-spawn-validation.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: be-the-hero/back-end
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --package-lock-only --ignore-scripts --no-audit
+      - run: npm ci
+      - run: npm ls cross-spawn --all
+      - run: node -e "const l=require('./package-lock.json'); const p=Object.entries(l.packages||{}).filter(([k])=>k.endsWith('/cross-spawn')); if(!p.length||p.some(([,v])=>v.version!=='7.1.1')) process.exit(1)"
+      - run: npm test -- --runInBand
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: backend-cross-spawn-lockfile
+          path: be-the-hero/back-end/package-lock.json
