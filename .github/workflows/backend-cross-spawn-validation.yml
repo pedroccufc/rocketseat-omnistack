@@ -20,13 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --package-lock-only --ignore-scripts --no-audit
+
       - run: npm ci
       - run: npm ls cross-spawn --all
-      - run: node -e "const l=require('./package-lock.json'); const p=Object.entries(l.packages||{}).filter(([k])=>k.endsWith('/cross-spawn')); if(!p.length||p.some(([,v])=>v.version!=='7.1.1')) process.exit(1)"
+      - run: node -e "const l=require('./package-lock.json'); const versions=[]; function walk(d){for(const [k,v] of Object.entries(d||{})){if(k==='cross-spawn')versions.push(v.version);walk(v.dependencies)}} if(l.packages){for(const [k,v] of Object.entries(l.packages)){if(k.endsWith('/cross-spawn'))versions.push(v.version)}}else walk(l.dependencies); if(!versions.length||versions.some(v=>v!=='7.1.1'))process.exit(1)"
       - run: npm test -- --runInBand
-      - uses: actions/upload-artifact@v4
-        if: matrix.os == 'ubuntu-latest'
-        with:
-          name: backend-cross-spawn-lockfile
-          path: be-the-hero/back-end/package-lock.json
