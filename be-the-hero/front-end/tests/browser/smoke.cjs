@@ -102,7 +102,7 @@ async function main() {
     await page.getByPlaceholder('Valor em reais').fill('120');
     await page.getByRole('button', { name: 'Cadastrar' }).click();
     await page.waitForURL('**/profile');
-    await page.getByText('Novo caso').waitFor();
+    await page.getByText('Novo caso', { exact: true }).waitFor();
 
     await page.goto(PREVIEW_URL);
     await page.getByRole('link', { name: /Não tenho cadastro/ }).click();
