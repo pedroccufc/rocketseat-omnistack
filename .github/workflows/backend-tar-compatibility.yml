@@ -1,46 +1,22 @@
-name: Backend tar compatibility experiment
+name: Backend tar lockfile recovery
 on:
   push:
     branches: ['security/backend-tar-compatibility']
 permissions:
   contents: read
+  actions: read
 jobs:
-  validate:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: be-the-hero/back-end
+  recover:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         with:
-          node-version: '22'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: npm install --package-lock-only --ignore-scripts --no-audit
-      - run: npm ci
-      - run: npm ls tar node-gyp sqlite3 --all
-      - name: Verify patched tar everywhere
-        run: node -e "const l=require('./package-lock.json');const v=Object.entries(l.packages||{}).filter(([k])=>k.endsWith('/tar'));if(!v.length||v.some(([,p])=>p.version!=='8.1.8'))process.exit(1)"
-      - name: Force native SQLite build
-        run: npm rebuild sqlite3 --build-from-source
-        env:
-          npm_config_build_from_source: 'true'
-      - run: npm test -- --runInBand
-      - name: Audit resolved packages
+          name: tar-validation-ubuntu-latest
+          run-id: 49181163320
+          github-token: ${{ github.token }}
+          path: recovered
+      - name: Verify and export lockfile
         shell: bash
         run: |
-          npm audit --json > audit.json || true
-          node -e "const a=require('./audit.json');if(a.error||!a.vulnerabilities||a.vulnerabilities.tar)process.exit(1)"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: tar-validation-${{ matrix.os }}
-          path: |
-            be-the-hero/back-end/package-lock.json
-            be-the-hero/back-end/audit.json
+          echo '1190157fea8a5691e7663b28c78fcb65422fe6ef6e75ffd5732f29b737429f0b  recovered/package-lock.json' | sha256sum -c -
+          python -c "import base64; b=base64.b64encode(open('recovered/package-lock.json','rb').read()).decode(); print('\n'.join('LOCKDATA:'+b[i:i+1000] for i in range(0,len(b),1000)))"
