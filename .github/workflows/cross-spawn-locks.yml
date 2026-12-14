@@ -1,0 +1,46 @@
+name: Cross-spawn lockfile regeneration
+on:
+  push:
+    branches: [security/cross-spawn-backend-mobile]
+    paths: [.github/workflows/cross-spawn-locks.yml]
+permissions:
+  contents: read
+jobs:
+  regenerate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Regenerate npm locks without lifecycle scripts
+        run: |
+          for module in back-end mobile; do
+            (cd "be-the-hero/$module" && npm install --package-lock-only --lockfile-version=3 --ignore-scripts --no-audit --no-fund --legacy-peer-deps)
+          done
+      - name: Regenerate mobile Yarn lock
+        working-directory: be-the-hero/mobile
+        run: npx --yes --package=yarn@1.22.22 yarn install --ignore-scripts --ignore-engines --non-interactive
+      - name: Verify all cross-spawn resolutions
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          for (const mod of ['back-end', 'mobile']) {
+            const lock = JSON.parse(fs.readFileSync('be-the-hero/'+mod+'/package-lock.json'));
+            const entries = Object.entries(lock.packages).filter(([p]) => p.endsWith('/cross-spawn'));
+            if (!entries.length || entries.some(([,v]) => v.version !== '7.1.1')) throw Error(mod + ': unexpected cross-spawn versions');
+            console.log(mod, entries.map(([p,v]) => [p,v.version]));
+          }
+          const yarn = fs.readFileSync('be-the-hero/mobile/yarn.lock','utf8');
+          const entries = [...yarn.matchAll(/^"?cross-spawn@[^\n]+:\n  version "([^"]+)"/gm)];
+          if (!entries.length || entries.some(m => m[1] !== '7.1.1')) throw Error('Unexpected Yarn cross-spawn versions');
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cross-spawn-lockfiles
+          path: |
+            be-the-hero/back-end/package-lock.json
+            be-the-hero/mobile/package-lock.json
+            be-the-hero/mobile/yarn.lock
